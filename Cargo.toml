@@ -1,0 +1,12 @@
+[package]
+name = "microps-rust"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+ctrlc = "3.5.3"
+derive_more = { version = "2.1.1", features = ["into_iterator"] }
+flagset = "0.4.7"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
