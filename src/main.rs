@@ -1,4 +1,4 @@
-use device::{NetDevice, NetDeviceStore};
+use device::{MacAddr, NetDevice, NetDeviceStore, Protocol};
 use prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -17,15 +17,30 @@ fn main() -> Result<()> {
 
     let running = Arc::new(AtomicBool::new(true));
     let mut store = device::NetDeviceStore::new();
-    setup(&mut store, running.clone()).context("setup failure")?;
-    app_main(running.clone()).context("app_main failure")?;
-    cleanup(&mut store).context("cleanup failure")?;
+
+    setup(running.clone()).context("setup failure")?;
+    store.dummy_init()?;
+    store.run()?;
+    app_main(&mut store, running.clone()).context("app_main failure")?;
+    store.shutdown()?;
 
     Ok(())
 }
 
 #[instrument]
-fn setup(store: &mut NetDeviceStore, r: Arc<AtomicBool>) -> Result<()> {
+fn app_main(store: &mut NetDeviceStore, r: Arc<AtomicBool>) -> Result<()> {
+    let dev = store.devices.front().unwrap();
+    while r.load(Ordering::SeqCst) {
+        if let Err(_) = dev.output(Protocol::Ip, &[0, 1, 2], MacAddr {}) {
+            break;
+        };
+        thread::sleep(Duration::from_secs(1));
+    }
+    Ok(())
+}
+
+#[instrument]
+fn setup(r: Arc<AtomicBool>) -> Result<()> {
     debug!("press Ctrl+C to terminate");
     ctrlc::set_handler(move || {
         info!("terminate");
@@ -33,50 +48,5 @@ fn setup(store: &mut NetDeviceStore, r: Arc<AtomicBool>) -> Result<()> {
     })
     .context("error setting Ctrl-C handler")?;
 
-    info!("setup protocol stack");
-    net_init().context("net_init failure")?;
-
-    net_run(store).context("net_run failure")?;
-    Ok(())
-}
-
-#[instrument]
-fn cleanup(store: &mut NetDeviceStore) -> Result<()> {
-    info!("cleanup protocol stack...");
-    net_shutdown(store).context("net_shutdown failure")?;
-    Ok(())
-}
-
-#[instrument]
-fn app_main(r: Arc<AtomicBool>) -> Result<()> {
-    while r.load(Ordering::SeqCst) {
-        thread::sleep(Duration::from_secs(1));
-    }
-    Ok(())
-}
-
-#[instrument]
-fn net_init() -> Result<()> {
-    info!("initialize...");
-    info!("success");
-    Ok(())
-}
-
-#[instrument]
-fn net_run(store: &mut NetDeviceStore) -> Result<()> {
-    info!("startup...");
-    for device in store {
-        device.open().context("Failed to open")?;
-    }
-    Ok(())
-}
-
-#[instrument]
-fn net_shutdown(store: &mut NetDeviceStore) -> Result<()> {
-    info!("shutting down...");
-    for device in store {
-        device.close().context("Failed to close")?;
-    }
-    info!("success");
     Ok(())
 }
